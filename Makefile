@@ -1,10 +1,12 @@
 CCC=gcc
-CCFLAGS=-Wall -Werror -g -I.
+TARGET=-arch arm64 -mmacosx-version-min=26.0
+CCFLAGS=-Wall -Werror -g -I. $(TARGET)
 SOURCES=    $(wildcard src/*.m) 
 OBJECTS=    $(addprefix build/,$(SOURCES:.m=.o))
-FRAMEWORKS:= -framework AppKit -framework IOKit -framework Foundation -framework ScriptingBridge
+PRIVATE_FRAMEWORKS:= $(shell xcrun --show-sdk-path)/System/Library/PrivateFrameworks
+FRAMEWORKS:= -F$(PRIVATE_FRAMEWORKS) -framework login -framework AppKit -framework IOKit -framework Foundation -framework ScriptingBridge
 LIBRARIES:= -lobjc
-LDFLAGS=$(LIBRARIES) $(FRAMEWORKS)
+LDFLAGS=$(TARGET) $(LIBRARIES) $(FRAMEWORKS)
 EXECUTABLE= build/usb-lock
 PREFIX=/usr/local
 

@@ -1,6 +1,8 @@
 # usb-lock
 This tiny utility locks a Mac OSX computer as soon as a USB token is removed
 
+Requires an Apple silicon Mac with macOS 26 or later.
+
 ## Build
 ```
 $ cd usb-lock
