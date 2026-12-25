@@ -41,6 +41,9 @@ static void lockOrUnlockScreen(CFBooleanRef doLock) {
 static void stopITunesIfPlaying(void) {
 	if ( [iTunes isRunning] ) {
 		wasITunesRunning = [iTunes playerState] == iTunesEPlSPlaying;
+		if ([iTunes lastError]) {
+			NSLog(@"Failed to query Music: %@", [iTunes lastError]);
+		}
 		if ( wasITunesRunning ) {
 			[iTunes playpause];
 		}
@@ -50,7 +53,10 @@ static void stopITunesIfPlaying(void) {
 static void stopViscosityVPN(void) {
 	NSString *myScript = @"tell application \"Viscosity\" to disconnectall";
 	NSAppleScript *script = [[NSAppleScript alloc] initWithSource:myScript];
-	[script executeAndReturnError:nil];
+	NSDictionary *error = nil;
+	if (![script executeAndReturnError:&error]) {
+		NSLog(@"Failed to disconnect Viscosity: %@", error);
+	}
 }
 
 static void resumeITunes(void) {
@@ -82,9 +88,10 @@ static void tokenRemoveCallback(void* refcon, io_iterator_t portIterator)
 		if( NSEventModifierFlagOption & [NSEvent modifierFlags] ){
 			NSLog(@"Prevent screen lock for pressed option key");
 		} else {
+			// Lock first: the calls below may block on a permission prompt or a hanging app
+			lockOrUnlockScreen(kCFBooleanTrue);
 			stopViscosityVPN();
 			stopITunesIfPlaying();
-			lockOrUnlockScreen(kCFBooleanTrue);
 		}
 	}
 }
@@ -103,6 +110,7 @@ static int usage(char *program, char *error)
 }
 
 static void listUSBDevice(int *i, io_service_t usbDevice, int *vArr, int *pArr) {
+	int vid, pid;
 	io_name_t devicename;
 	if (IORegistryEntryGetName(usbDevice, devicename) != KERN_SUCCESS) {
 		NSLog(@"***Failed to get device name***");
@@ -114,7 +122,7 @@ static void listUSBDevice(int *i, io_service_t usbDevice, int *vArr, int *pArr) 
 																		 , CFSTR("idVendor")
 																		 , NULL
 																		 , kIORegistryIterateRecursively | kIORegistryIterateParents);
-	if(!CFNumberGetValue(vendorId, kCFNumberSInt32Type, vArr+(*i))) {
+	if(!CFNumberGetValue(vendorId, kCFNumberSInt32Type, &vid)) {
 		NSLog(@"***CFNumber overflow***");
 		return;
 	}
@@ -125,7 +133,7 @@ static void listUSBDevice(int *i, io_service_t usbDevice, int *vArr, int *pArr) 
 																		  , CFSTR("idProduct")
 																		  , NULL
 																		  , kIORegistryIterateRecursively | kIORegistryIterateParents);
-	if(!CFNumberGetValue(productId, kCFNumberSInt32Type, pArr+1+(*i))) {
+	if(!CFNumberGetValue(productId, kCFNumberSInt32Type, &pid)) {
 		NSLog(@"***CFNumber overflow***");
 		return;
 	}
@@ -138,19 +146,19 @@ static void listUSBDevice(int *i, io_service_t usbDevice, int *vArr, int *pArr) 
 																		   , kIORegistryIterateRecursively | kIORegistryIterateParents);
 
 	if (vendorname) {
-		char* cVal = malloc(CFStringGetLength(vendorname) * sizeof(char));
+		char cVal[256];
 
-		if (cVal) {
-			if (CFStringGetCString(vendorname, cVal, CFStringGetLength(vendorname) + 1, kCFStringEncodingASCII)) {
-				pArr[*i] = -1;
-				vArr[(*i) + 1] = vArr[*i];
-				printf("%2u: %-40s0x%04x   *\n", *i, cVal, vArr[*i]);
-				(*i)++;
-			}
-			free(cVal);
+		if (CFStringGetCString(vendorname, cVal, sizeof(cVal), kCFStringEncodingUTF8)) {
+			vArr[*i] = vid;
+			pArr[*i] = -1;
+			printf("%2u: %-40s0x%04x   *\n", *i, cVal, vArr[*i]);
+			(*i)++;
 		}
+		CFRelease(vendorname);
 	}
 
+	vArr[*i] = vid;
+	pArr[*i] = pid;
 	printf("%2u: %-40s0x%04x   0x%04x\n", *i, devicename, vArr[*i], pArr[*i]);
 	(*i)++;
 }
